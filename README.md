@@ -11,7 +11,8 @@ One click does all of this:
 2. Switches the scene to centimeters (unit scale 0.01), so the FBX carries scale 1 on every bone.
 3. Scales the character to the height you set.
 4. Poses the spine, neck, arms, hands, fingers, thumbs and legs to the mannequin's reference pose, and makes that
-   the rest pose. The skin follows.
+   the rest pose. The skin follows. The feet keep their soles as they came in and only turn to the mannequin's
+   heading, so they don't roll onto an edge when the legs move.
 5. Gives every bone the mannequin has the mannequin's orientation. The skin doesn't move.
 
 ## Install
@@ -40,6 +41,9 @@ the mannequin's character Blueprint with the mesh swapped.
 - The bone names must be the UE5 Mannequin's (`root`, `pelvis`, `spine_01`, `hand_r`, ...).
 - Shape keys can't follow a new rest pose: Match refuses a mesh that has them.
 - Only meshes with an Armature modifier on the selected armature are matched and exported.
+- A mesh with holes (open edges) can show see-through gaps in Unreal. Match warns with the count. Two Sided under
+  the material instance's Material Property Overrides helps where back faces show through, not where geometry is
+  missing; for those, regenerate the mesh.
 - The UEFN target keeps your character's own proportions only through a retargeter. A copy-pose setup gives it the
   UEFN mannequin's bone lengths.
 

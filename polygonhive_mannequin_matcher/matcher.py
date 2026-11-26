@@ -9,6 +9,7 @@ mannequin's rotation U with F = D U D.
 import json
 import os
 
+import bmesh
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
@@ -29,6 +30,9 @@ for _s in ("l", "r"):
         AIM.update({"%s_metacarpal_%s" % (_f, _s): "%s_01_%s" % (_f, _s),
                     "%s_01_%s" % (_f, _s): "%s_02_%s" % (_f, _s), "%s_02_%s" % (_f, _s): "%s_03_%s" % (_f, _s)})
 ROLL = {"hand_l": ("index_metacarpal_l", "pinky_metacarpal_l"), "hand_r": ("index_metacarpal_r", "pinky_metacarpal_r")}
+# Feet stay flat instead: the toes turn to the mannequin's heading on the ground and the sole, flat in the rest pose
+# the character comes in with, is set level again after the legs move.
+FEET = {"foot_l": "ball_l", "foot_r": "ball_r"}
 REQUIRED = ["root", "pelvis", "spine_01", "head", "upperarm_l", "upperarm_r", "hand_l", "hand_r", "thigh_l", "thigh_r"]
 
 
@@ -129,6 +133,13 @@ def scale_and_apply(arm, meshes, height_cm):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
+def ground_frame(forward, up):
+    """Rotation matrix whose columns are forward (made perpendicular to up), up x forward, and up."""
+    z = up.normalized()
+    x = (forward - z * forward.dot(z)).normalized()
+    return Matrix((x, z.cross(x), z)).transposed()
+
+
 def pose_to_target(arm, pose):
     """Pose the armature, parents first, so each AIM line points as on the target. Returns the largest angle
     in degrees before posing."""
@@ -139,6 +150,7 @@ def pose_to_target(arm, pose):
         return (D @ (Vector(pose[b]["t"]) - Vector(pose[a]["t"]))).normalized()
 
     usable = [a for a, b in AIM.items() if a in arm.pose.bones and b in arm.pose.bones and a in pose and b in pose]
+    aimed = [a for a in usable if a not in FEET]
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="POSE")
     bpy.context.view_layer.update()
@@ -158,7 +170,13 @@ def pose_to_target(arm, pose):
         h = head(n)
         want = target_dir(n, AIM[n])
         rot = (head(AIM[n]) - h).rotation_difference(want)
-        if n in ROLL and all(b in arm.pose.bones and b in pose for b in ROLL[n]):
+        if n in FEET:
+            pb = arm.pose.bones[n]
+            moved = pb.matrix.to_3x3() @ arm.data.bones[n].matrix_local.to_3x3().inverted()
+            heading = Vector((want.x, want.y, 0.0))
+            rot = (ground_frame(heading, Vector((0, 0, 1)))
+                   @ ground_frame(head(AIM[n]) - h, moved @ Vector((0, 0, 1))).transposed()).to_quaternion()
+        elif n in ROLL and all(b in arm.pose.bones and b in pose for b in ROLL[n]):
             i, p = ROLL[n]
             cur = rot @ (head(p) - head(i))
             ref = target_dir(i, p)
@@ -171,7 +189,7 @@ def pose_to_target(arm, pose):
         pb = arm.pose.bones[n]
         pb.matrix = Matrix.Translation(h) @ rot.to_matrix().to_4x4() @ Matrix.Translation(-h) @ pb.matrix
     bpy.context.view_layer.update()
-    after = max(((head(AIM[a]) - head(a)).angle(target_dir(a, AIM[a])) for a in usable), default=0.0)
+    after = max(((head(AIM[a]) - head(a)).angle(target_dir(a, AIM[a])) for a in aimed), default=0.0)
     return before, after
 
 
@@ -216,8 +234,19 @@ def orient_bones(arm, pose):
     return count
 
 
+def open_edges(meshes):
+    """Edges with one face: holes, through which a renderer that hides back faces (Unreal's default) shows."""
+    count = 0
+    for o in meshes:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        count += sum(1 for e in bm.edges if e.is_boundary)
+        bm.free()
+    return count
+
+
 def match(context, arm, target, height_cm):
-    """Run every step; return a one-line summary."""
+    """Run every step; return a one-line summary and a warning, empty when there is none."""
     meshes = check(arm)
     pose = load_pose(target)
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -227,10 +256,15 @@ def match(context, arm, target, height_cm):
     before, after = pose_to_target(arm, pose)
     apply_pose_as_rest(arm, meshes)
     oriented = orient_bones(arm, pose)
-    return ("Matched to the %s: pose off by %.1f deg before, %.1f after; %d bones oriented; %.0f cm tall; "
-            "removed bones the mannequin lacks: %s."
-            % (TARGETS[target], before * 57.29578, after * 57.29578, oriented, mesh_height(meshes),
-               ", ".join(removed) or "none"))
+    holes = open_edges(meshes)
+    summary = ("Matched to the %s: pose off by %.1f deg before, %.1f after; %d bones oriented; %.0f cm tall; "
+               "removed bones the mannequin lacks: %s."
+               % (TARGETS[target], before * 57.29578, after * 57.29578, oriented, mesh_height(meshes),
+                  ", ".join(removed) or "none"))
+    warning = ("The mesh has %d open edges (holes): Unreal may show see-through gaps there. Two Sided in the "
+               "material's Material Property Overrides hides back faces showing through, not missing geometry; "
+               "for a clean mesh, regenerate it." % holes) if holes else ""
+    return summary, warning
 
 
 def export_fbx(arm, filepath):

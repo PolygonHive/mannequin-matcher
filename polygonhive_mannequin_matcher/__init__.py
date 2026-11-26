@@ -15,11 +15,13 @@ class POLYHIVE_OT_match(bpy.types.Operator):
     def execute(self, context):
         settings = context.scene.polygonhive_matcher
         try:
-            msg = matcher.match(context, context.active_object, settings.target, settings.height)
+            msg, warning = matcher.match(context, context.active_object, settings.target, settings.height)
         except matcher.MatchError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
         self.report({"INFO"}, msg)
+        if warning:
+            self.report({"WARNING"}, warning)
         return {"FINISHED"}
 
 

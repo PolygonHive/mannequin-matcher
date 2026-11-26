@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "polygonhive_mannequin_matcher"
-version = "1.0.0"
+version = "1.0.1"
 name = "PolygonHive Mannequin Matcher"
 tagline = "Match a UE5-named rig to the UE5 or UEFN mannequin for Unreal"
 maintainer = "PolygonHive"
