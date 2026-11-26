@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+
+id = "polygonhive_mannequin_matcher"
+version = "1.0.0"
+name = "PolygonHive Mannequin Matcher"
+tagline = "Match a UE5-named rig to the UE5 or UEFN mannequin for Unreal"
+maintainer = "PolygonHive"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
